@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yield Dashboard</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+    }
+    .container {
+      max-width: 1100px;
+      margin: auto;
+      padding: 20px;
+    }
+    h1 {
+      margin-bottom: 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    .card {
+      background: #020617;
+      border-radius: 12px;
+      padding: 15px;
+    }
+    canvas {
+      height: 300px !important;
+    }
+    @media (max-width: 800px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>Räntedashboard</h1>
+
+    <div class="grid">
+      <div class="card">
+        <h3>USA – 2Y vs 10Y</h3>
+        <canvas id="usChart"></canvas>
+      </div>
+
+      <div class="card">
+        <h3>Sverige – 2Y vs 10Y</h3>
+        <canvas id="seChart"></canvas>
+      </div>
+
+      <div class="card">
+        <h3>Tyskland – 10Y</h3>
+        <canvas id="deChart"></canvas>
+      </div>
+
+      <div class="card">
+        <h3>USA Yield Spread (10Y − 2Y)</h3>
+        <canvas id="spreadChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ✅ JAVASCRIPT (i samma fil) -->
+  <script>
+    async function fetchFRED(seriesId, points = 260) {
+      const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}`;
+      const res = await fetch(url);
+      const text = await res.text();
+
+      const rows = text.trim().split("\n").slice(1);
+      const clean = rows
+        .map(r => r.split(","))
+        .filter(r => r[1] !== ".")
+        .slice(-points);
+
+      return {
+        dates: clean.map(r => r[0]),
+        values: clean.map(r => Number(r[1]))
+      };
+    }
+
+    function drawLineChart(canvasId, labels, datasets) {
+      new Chart(document.getElementById(canvasId), {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { labels: { color: "#e5e7eb" } }
+          },
+          scales: {
+            x: { ticks: { color: "#94a3b8" } },
+            y: {
+              ticks: { color: "#94a3b8" },
+              title: {
+                display: true,
+                text: "Ränta (%)",
+                color: "#94a3b8"
+              }
+            }
+          }
+        }
+      });
+    }
+
+    async function loadDashboard() {
+      // USA
+      const us2y  = await fetchFRED("DGS2");
+      const us10y = await fetchFRED("DGS10");
+
+      // Sverige
+      const se2y  = await fetchFRED("IRLTLT02SEM156N");
+      const se10y = await fetchFRED("IRLTLT01SEM156N");
+
+      // Tyskland
+      const de10y = await fetchFRED("IRLTLT01DEM156N");
+
+      drawLineChart("usChart", us2y.dates, [
+        { label: "USA 2Y", data: us2y.values, borderWidth: 2, pointRadius: 0 },
+        { label: "USA 10Y", data: us10y.values, borderWidth: 2, pointRadius: 0 }
+      ]);
+
+      drawLineChart("seChart", se2y.dates, [
+        { label: "SE 2Y", data: se2y.values, borderWidth: 2, pointRadius: 0 },
+        { label: "SE 10Y", data: se10y.values, borderWidth: 2, pointRadius: 0 }
+      ]);
+
+      drawLineChart("deChart", de10y.dates, [
+        { label: "DE 10Y", data: de10y.values, borderWidth: 2, pointRadius: 0 }
+      ]);
+
+      // Spread
+      const spread = us10y.values.map((v, i) => v - us2y.values[i]);
+      drawLineChart("spreadChart", us2y.dates, [
+        { label: "US 10Y − 2Y", data: spread, borderWidth: 2, pointRadius: 0 }
+      ]);
+    }
+
+    loadDashboard().catch(err => {
+      console.error(err);
+      alert("Fel: " + err.message);
+    });
+  </script>
+</body>
+</html>
